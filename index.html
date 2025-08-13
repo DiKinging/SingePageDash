@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive Project Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Chosen Palette: Warm Neutrals -->
+    <!-- Application Structure Plan: The application is designed as a single-page dashboard to provide a comprehensive and immediate overview of the project's status. The structure includes: 1) Key Performance Indicators (KPIs) at the top for a quick snapshot of progress. 2) An interactive Gantt-style timeline to visualize project phases and durations. 3) A filterable task workbook for detailed task management. This dashboard approach was chosen over a linear report format to empower users to fluidly switch between a high-level overview and granular details, facilitating better project tracking and decision-making. The user flow is designed to be intuitive: see the summary, explore the timeline, then drill down into specific tasks. -->
+    <!-- Visualization & Content Choices: 
+        - Project Progress (KPI): Goal: Inform. Method: Donut Chart (Chart.js). Interaction: Tooltip on hover. Justification: Provides an immediate, easily digestible visual of overall completion status.
+        - Project Timeline: Goal: Organize/Change. Method: Custom HTML/CSS Gantt-style chart. Interaction: Hover to see phase details, click to filter tasks below. Justification: A Gantt chart is the most effective way to visualize project timelines and dependencies. A custom build allows for tight integration with the task filtering functionality.
+        - Task Workbook: Goal: Inform/Organize. Method: Interactive HTML Table. Interaction: Filter by status buttons, dynamically updates based on timeline clicks. Justification: A filterable table provides a powerful way for users to query and manage specific tasks without being overwhelmed.
+        - Key Metrics (Cards): Goal: Inform. Method: Styled HTML cards. Interaction: None. Justification: Offers scannable, high-level statistics about the project state.
+    -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #fdfbf7; /* Warm neutral background */
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 400px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 300px;
+            max-height: 400px;
+        }
+        @media (min-width: 768px) {
+            .chart-container {
+                height: 350px;
+            }
+        }
+        .gantt-chart-container {
+            display: grid;
+            grid-template-columns: 150px 1fr;
+            gap: 8px;
+            font-size: 14px;
+        }
+        .gantt-phase-label {
+            font-weight: 500;
+            padding: 10px;
+            text-align: right;
+            color: #4a4a4a;
+        }
+        .gantt-bar-container {
+            position: relative;
+            background-color: #eaddd7;
+            border-radius: 8px;
+            height: 40px;
+        }
+        .gantt-bar {
+            position: absolute;
+            height: 100%;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background-color 0.3s ease;
+        }
+        .gantt-bar:hover {
+            filter: brightness(1.1);
+        }
+    </style>
+</head>
+<body class="text-gray-800">
+
+    <div class="container mx-auto p-4 md:p-8">
+        
+        <header class="text-center mb-10">
+            <h1 class="text-4xl font-bold text-gray-900">Project Dashboard</h1>
+            <p class="text-lg text-gray-600 mt-2">An interactive overview of the project plan and workbook.</p>
+        </header>
+
+        <main>
+            <!-- Section: Key Metrics -->
+            <section id="metrics" class="mb-12">
+                <div class="text-center mb-6">
+                    <h2 class="text-2xl font-semibold text-gray-800">Project Snapshot</h2>
+                    <p class="text-md text-gray-500 mt-1">A high-level look at our current progress and key statistics.</p>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                    <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-200 text-center">
+                        <h3 class="text-lg font-semibold text-gray-500">Total Tasks</h3>
+                        <p id="total-tasks" class="text-4xl font-bold text-amber-900 mt-2">0</p>
+                    </div>
+                    <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-200 text-center">
+                        <h3 class="text-lg font-semibold text-gray-500">Completed</h3>
+                        <p id="completed-tasks" class="text-4xl font-bold text-green-600 mt-2">0</p>
+                    </div>
+                    <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-200 text-center">
+                        <h3 class="text-lg font-semibold text-gray-500">In Progress</h3>
+                        <p id="in-progress-tasks" class="text-4xl font-bold text-blue-600 mt-2">0</p>
+                    </div>
+                    <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-200 text-center">
+                        <h3 class="text-lg font-semibold text-gray-500">Days Left</h3>
+                        <p id="days-left" class="text-4xl font-bold text-red-600 mt-2">0</p>
+                    </div>
+                </div>
+            </section>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-12">
+                <!-- Section: Progress Chart -->
+                <div class="lg:col-span-1 bg-white p-6 rounded-2xl shadow-sm border border-gray-200">
+                     <div class="text-center mb-4">
+                        <h2 class="text-2xl font-semibold text-gray-800">Overall Progress</h2>
+                        <p class="text-md text-gray-500 mt-1">A visual breakdown of task statuses.</p>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="progressChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Section: Project Timeline -->
+                <div id="timeline" class="lg:col-span-2 bg-white p-6 rounded-2xl shadow-sm border border-gray-200">
+                    <div class="text-center mb-6">
+                        <h2 class="text-2xl font-semibold text-gray-800">Project Timeline</h2>
+                        <p class="text-md text-gray-500 mt-1">Click on a phase bar to filter the tasks in the workbook below.</p>
+                    </div>
+                    <div id="gantt-chart" class="gantt-chart-container">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Section: Workbook/Task List -->
+            <section id="workbook" class="bg-white p-6 md:p-8 rounded-2xl shadow-sm border border-gray-200">
+                <div class="text-center mb-6">
+                    <h2 class="text-2xl font-semibold text-gray-800">Task Workbook</h2>
+                    <p class="text-md text-gray-500 mt-1">Manage and track individual project tasks. Use the filters to narrow your view.</p>
+                </div>
+                
+                <div class="flex flex-wrap justify-center gap-3 mb-6">
+                    <button data-status="all" class="filter-btn bg-amber-800 text-white py-2 px-5 rounded-full font-semibold shadow-md hover:bg-amber-900 transition-all duration-300">All Tasks</button>
+                    <button data-status="Complete" class="filter-btn bg-gray-200 text-gray-700 py-2 px-5 rounded-full font-semibold hover:bg-green-500 hover:text-white transition-all duration-300">Complete</button>
+                    <button data-status="In Progress" class="filter-btn bg-gray-200 text-gray-700 py-2 px-5 rounded-full font-semibold hover:bg-blue-500 hover:text-white transition-all duration-300">In Progress</button>
+                    <button data-status="Not Started" class="filter-btn bg-gray-200 text-gray-700 py-2 px-5 rounded-full font-semibold hover:bg-red-500 hover:text-white transition-all duration-300">Not Started</button>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="min-w-full text-left text-sm">
+                        <thead class="border-b-2 border-gray-200">
+                            <tr>
+                                <th class="p-4 font-semibold text-gray-600">Task</th>
+                                <th class="p-4 font-semibold text-gray-600">Owner</th>
+                                <th class="p-4 font-semibold text-gray-600">Status</th>
+                                <th class="p-4 font-semibold text-gray-600">Notes</th>
+                            </tr>
+                        </thead>
+                        <tbody id="task-table-body">
+                            <!-- Tasks will be dynamically inserted here -->
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </main>
+
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            
+            const projectData = {
+                phases: [
+                    { name: 'Phase 1: User Research', startDate: '2025-08-15', endDate: '2025-09-05', color: '#a5b4fc' },
+                    { name: 'Phase 2: Product Development', startDate: '2025-09-08', endDate: '2025-10-20', color: '#7dd3fc' },
+                    { name: 'Phase 3: Rollout & Monitoring', startDate: '2025-10-22', endDate: '2025-11-15', color: '#6ee7b7' },
+                ],
+                tasks: [
+                    { phase: 'Phase 1: User Research', name: 'Define Research Objectives', status: 'Complete', owner: 'Alice', notes: 'Objectives signed off.' },
+                    { phase: 'Phase 1: User Research', name: 'Conduct User Interviews', status: 'In Progress', owner: 'Alice', notes: '3/5 interviews done.' },
+                    { phase: 'Phase 1: User Research', name: 'Synthesize Key Findings', status: 'Not Started', owner: 'Alice', notes: 'Pending interviews.' },
+                    { phase: 'Phase 2: Product Development', name: 'Feature Prioritization', status: 'Not Started', owner: 'Bob', notes: 'Dependent on research findings.' },
+                    { phase: 'Phase 2: Product Development', name: 'Begin Development (Feature A)', status: 'Not Started', owner: 'Charlie', notes: 'Awaiting prioritization.' },
+                    { phase: 'Phase 2: Product Development', name: 'Begin Development (Feature B)', status: 'Not Started', owner: 'Charlie', notes: 'Awaiting prioritization.' },
+                    { phase: 'Phase 3: Rollout & Monitoring', name: 'Beta Release', status: 'Not Started', owner: 'Diana', notes: 'Dependent on development completion.' },
+                    { phase: 'Phase 3: Rollout & Monitoring', name: 'KPI Monitoring', status: 'Not Started', owner: 'Diana', notes: 'Awaiting beta release.' },
+                    { name: 'Schedule interviews with 5 users.', status: 'In Progress', owner: 'Eve', notes: 'Need to send calendar invites by EOD.' },
+                    { name: 'Prepare interview questions.', status: 'Complete', owner: 'Eve', notes: 'Questions are reviewed and approved.' },
+                    { name: 'Create a wireframe for the new feature.', status: 'Not Started', owner: 'Frank', notes: 'Consider mobile-first design.' },
+                    { name: 'Write user stories for the development team.', status: 'Not Started', owner: 'Grace', notes: 'Focus on the \'why\' behind each feature.' },
+                    { name: 'Set up analytics dashboard for KPI tracking.', status: 'Not Started', owner: 'Heidi', notes: 'Need to define metrics with the team.' }
+                ]
+            };
+
+            const statusColors = {
+                'Complete': 'bg-green-500',
+                'In Progress': 'bg-blue-500',
+                'Not Started': 'bg-red-500'
+            };
+            
+            const parseDate = (str) => new Date(str);
+            const dayDiff = (d1, d2) => Math.ceil(Math.abs(d1 - d2) / (1000 * 60 * 60 * 24));
+
+            const projectStartDate = parseDate(projectData.phases[0].startDate);
+            const projectEndDate = parseDate(projectData.phases[projectData.phases.length - 1].endDate);
+            const projectDuration = dayDiff(projectStartDate, projectEndDate);
+
+            function updateMetrics() {
+                const totalTasks = projectData.tasks.length;
+                const completedTasks = projectData.tasks.filter(t => t.status === 'Complete').length;
+                const inProgressTasks = projectData.tasks.filter(t => t.status === 'In Progress').length;
+                const daysLeft = dayDiff(new Date(), projectEndDate);
+
+                document.getElementById('total-tasks').textContent = totalTasks;
+                document.getElementById('completed-tasks').textContent = completedTasks;
+                document.getElementById('in-progress-tasks').textContent = inProgressTasks;
+                document.getElementById('days-left').textContent = daysLeft > 0 ? daysLeft : 0;
+            }
+
+            function renderProgressChart() {
+                const ctx = document.getElementById('progressChart').getContext('2d');
+                const completed = projectData.tasks.filter(t => t.status === 'Complete').length;
+                const inProgress = projectData.tasks.filter(t => t.status === 'In Progress').length;
+                const notStarted = projectData.tasks.filter(t => t.status === 'Not Started').length;
+
+                new Chart(ctx, {
+                    type: 'doughnut',
+                    data: {
+                        labels: ['Complete', 'In Progress', 'Not Started'],
+                        datasets: [{
+                            data: [completed, inProgress, notStarted],
+                            backgroundColor: ['#16a34a', '#2563eb', '#dc2626'],
+                            borderColor: '#fdfbf7',
+                            borderWidth: 4
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        cutout: '70%',
+                        plugins: {
+                            legend: {
+                                position: 'bottom',
+                                labels: {
+                                    font: {
+                                        size: 14,
+                                        family: 'Inter'
+                                    },
+                                    color: '#4a4a4a',
+                                    padding: 20
+                                }
+                            },
+                            tooltip: {
+                                callbacks: {
+                                    label: function(context) {
+                                        let label = context.label || '';
+                                        if (label) {
+                                            label += ': ';
+                                        }
+                                        if (context.parsed !== null) {
+                                            label += context.parsed;
+                                        }
+                                        return label + ' tasks';
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+
+            function renderGanttChart() {
+                const container = document.getElementById('gantt-chart');
+                container.innerHTML = ''; 
+
+                projectData.phases.forEach(phase => {
+                    const phaseStartDate = parseDate(phase.startDate);
+                    const phaseEndDate = parseDate(phase.endDate);
+                    
+                    const startOffset = dayDiff(projectStartDate, phaseStartDate);
+                    const duration = dayDiff(phaseStartDate, phaseEndDate);
+
+                    const left = (startOffset / projectDuration) * 100;
+                    const width = (duration / projectDuration) * 100;
+
+                    const labelEl = document.createElement('div');
+                    labelEl.className = 'gantt-phase-label';
+                    labelEl.textContent = phase.name;
+                    container.appendChild(labelEl);
+
+                    const barContainerEl = document.createElement('div');
+                    barContainerEl.className = 'gantt-bar-container';
+                    
+                    const barEl = document.createElement('div');
+                    barEl.className = 'gantt-bar';
+                    barEl.style.left = `${left}%`;
+                    barEl.style.width = `${width}%`;
+                    barEl.style.backgroundColor = phase.color;
+                    barEl.title = `${phase.name} (${phase.startDate} to ${phase.endDate})`;
+                    barEl.dataset.phase = phase.name;
+                    
+                    barEl.addEventListener('click', () => {
+                        filterTasksByPhase(phase.name);
+                    });
+
+                    barContainerEl.appendChild(barEl);
+                    container.appendChild(barContainerEl);
+                });
+            }
+
+            function renderTaskTable(filteredTasks) {
+                const tableBody = document.getElementById('task-table-body');
+                tableBody.innerHTML = '';
+
+                const tasksToRender = filteredTasks || projectData.tasks;
+
+                if (tasksToRender.length === 0) {
+                    tableBody.innerHTML = `<tr><td colspan="4" class="text-center p-8 text-gray-500">No tasks match the current filter.</td></tr>`;
+                    return;
+                }
+
+                tasksToRender.forEach(task => {
+                    const row = document.createElement('tr');
+                    row.className = 'border-b border-gray-100 hover:bg-amber-50';
+                    
+                    const statusBadge = `<span class="px-3 py-1 text-xs font-semibold text-white rounded-full ${statusColors[task.status]}">${task.status}</span>`;
+
+                    row.innerHTML = `
+                        <td class="p-4">${task.name}</td>
+                        <td class="p-4 text-gray-600">${task.owner || 'N/A'}</td>
+                        <td class="p-4">${statusBadge}</td>
+                        <td class="p-4 text-gray-600">${task.notes}</td>
+                    `;
+                    tableBody.appendChild(row);
+                });
+            }
+
+            let currentFilter = 'all';
+            let currentPhaseFilter = null;
+
+            function applyFilters() {
+                let filteredTasks = projectData.tasks;
+
+                if (currentPhaseFilter) {
+                    filteredTasks = filteredTasks.filter(task => task.phase === currentPhaseFilter);
+                }
+
+                if (currentFilter !== 'all') {
+                    filteredTasks = filteredTasks.filter(task => task.status === currentFilter);
+                }
+                
+                renderTaskTable(filteredTasks);
+            }
+            
+            document.querySelectorAll('.filter-btn').forEach(button => {
+                button.addEventListener('click', (e) => {
+                    currentFilter = e.target.dataset.status;
+                    currentPhaseFilter = null; // Reset phase filter when a status button is clicked
+                    
+                    document.querySelectorAll('.filter-btn').forEach(btn => {
+                        btn.classList.remove('bg-amber-800', 'text-white');
+                        btn.classList.add('bg-gray-200', 'text-gray-700');
+                    });
+                    e.target.classList.add('bg-amber-800', 'text-white');
+                    e.target.classList.remove('bg-gray-200', 'text-gray-700');
+                    
+                    applyFilters();
+                });
+            });
+
+            function filterTasksByPhase(phaseName) {
+                currentPhaseFilter = phaseName;
+                currentFilter = 'all'; // Reset status filter
+                
+                document.querySelectorAll('.filter-btn').forEach(btn => {
+                    btn.classList.remove('bg-amber-800', 'text-white');
+                    btn.classList.add('bg-gray-200', 'text-gray-700');
+                    if (btn.dataset.status === 'all') {
+                        btn.classList.add('bg-amber-800', 'text-white');
+                        btn.classList.remove('bg-gray-200', 'text-gray-700');
+                    }
+                });
+
+                applyFilters();
+            }
+
+            updateMetrics();
+            renderProgressChart();
+            renderGanttChart();
+            renderTaskTable();
+        });
+    </script>
+</body>
+</html>
